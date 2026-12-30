@@ -15,7 +15,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.glance.appwidget.state.PreferencesGlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.example.ltemonitor.MainActivity
 import com.example.ltemonitor.data.LteRepository
 import com.example.ltemonitor.widget.LteHomeWidget
