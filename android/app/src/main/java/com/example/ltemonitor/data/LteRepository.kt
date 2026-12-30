@@ -18,6 +18,7 @@ class LteRepository(
     private val moshi = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
     private val statusAdapter = moshi.adapter(ApiResponse::class.java)
     private val historyAdapter = moshi.adapter(HistoryResponse::class.java)
+    private val mapAdapter = moshi.adapter(MapResponse::class.java)
 
     suspend fun loadStatus(): ApiResponse = withContext(Dispatchers.IO) {
         val request = Request.Builder().url("$baseUrl/api/status").get().build()
@@ -26,12 +27,18 @@ class LteRepository(
             statusAdapter.fromJson(response.body?.string().orEmpty()) ?: error("Empty API response")
         }
     }
-
     suspend fun loadHistory(hours: Int = 24): HistoryResponse = withContext(Dispatchers.IO) {
         val request = Request.Builder().url("$baseUrl/api/history?hours=$hours").get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("API HTTP ${response.code}")
             historyAdapter.fromJson(response.body?.string().orEmpty()) ?: error("Empty history response")
+        }
+    }
+    suspend fun loadMap(): MapResponse = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$baseUrl/api/map").get().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error("API HTTP ${response.code}")
+            mapAdapter.fromJson(response.body?.string().orEmpty()) ?: error("Empty map response")
         }
     }
 }
