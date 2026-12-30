@@ -52,27 +52,27 @@ class LteHomeWidget : GlanceAppWidget() {
                 horizontalAlignment = Alignment.Start
             ) {
                 Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("LTE MONITOR", style = TextStyle(color = ColorProvider(day = Color(0xFF39D98A), night = Color(0xFF39D98A)), fontSize = 12.sp))
+                    Text("LTE MONITOR", style = TextStyle(color = ColorProvider(Color(0xFF39D98A)), fontSize = 12.sp))
                     Spacer(GlanceModifier.width(8.dp))
-                    Text("LIVE", style = TextStyle(color = ColorProvider(day = Color(0xFF39D98A), night = Color(0xFF39D98A)), fontSize = 10.sp))
+                    Text("LIVE", style = TextStyle(color = ColorProvider(Color(0xFF39D98A)), fontSize = 10.sp))
                 }
                 Spacer(GlanceModifier.height(7.dp))
-                Text(prefs[CellKey] ?: "Нет данных", style = TextStyle(color = ColorProvider(day = Color.White, night = Color.White), fontSize = 25.sp))
-                Text(prefs[BandKey] ?: "Диапазон неизвестен", style = TextStyle(color = ColorProvider(day = Color(0xFF39D98A), night = Color(0xFF39D98A)), fontSize = 11.sp))
+                Text(prefs[CellKey] ?: "Нет данных", style = TextStyle(color = ColorProvider(Color.White), fontSize = 25.sp))
+                Text(prefs[BandKey] ?: "Диапазон неизвестен", style = TextStyle(color = ColorProvider(Color(0xFF39D98A)), fontSize = 11.sp))
                 Spacer(GlanceModifier.height(9.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = GlanceModifier.defaultWeight()) {
-                        Text("RSRP", style = TextStyle(color = ColorProvider(day = Color(0xFF9BAAB5), night = Color(0xFF9BAAB5)), fontSize = 10.sp))
-                        Text("${prefs[RsrpKey] ?: "—"} dBm", style = TextStyle(color = ColorProvider(day = Color.White, night = Color.White), fontSize = 17.sp))
+                    Column(modifier = GlanceModifier.width(110.dp)) {
+                        Text("RSRP", style = TextStyle(color = ColorProvider(Color(0xFF9BAAB5)), fontSize = 10.sp))
+                        Text("${prefs[RsrpKey] ?: "—"} dBm", style = TextStyle(color = ColorProvider(Color.White), fontSize = 17.sp))
                     }
-                    Column(modifier = GlanceModifier.defaultWeight()) {
-                        Text("SINR", style = TextStyle(color = ColorProvider(day = Color(0xFF9BAAB5), night = Color(0xFF9BAAB5)), fontSize = 10.sp))
-                        Text("${prefs[SinrKey] ?: "—"} dB", style = TextStyle(color = ColorProvider(day = Color.White, night = Color.White), fontSize = 17.sp))
+                    Column(modifier = GlanceModifier.width(110.dp)) {
+                        Text("SINR", style = TextStyle(color = ColorProvider(Color(0xFF9BAAB5)), fontSize = 10.sp))
+                        Text("${prefs[SinrKey] ?: "—"} dB", style = TextStyle(color = ColorProvider(Color.White), fontSize = 17.sp))
                     }
                 }
                 Spacer(GlanceModifier.height(5.dp))
-                Text("От дома: ${prefs[DistanceKey] ?: "—"} км", style = TextStyle(color = ColorProvider(day = Color(0xFF9BAAB5), night = Color(0xFF9BAAB5)), fontSize = 11.sp))
-                Text(prefs[UpdatedKey] ?: "Ожидание данных", style = TextStyle(color = ColorProvider(day = Color(0xFF738692), night = Color(0xFF738692)), fontSize = 9.sp))
+                Text("От дома: ${prefs[DistanceKey] ?: "—"} км", style = TextStyle(color = ColorProvider(Color(0xFF9BAAB5)), fontSize = 11.sp))
+                Text(prefs[UpdatedKey] ?: "Ожидание данных", style = TextStyle(color = ColorProvider(Color(0xFF738692)), fontSize = 9.sp))
             }
         }
     }
