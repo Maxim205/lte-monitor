@@ -16,8 +16,10 @@ import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.layers.PropertyFactory.*
 import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.android.style.expressions.Expression
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
@@ -46,17 +48,15 @@ fun MapScreen(data: MapResponse?) {
                         onResume()
                         getMapAsync { map ->
                             map.setStyle(Style.Builder().fromUri("https://tiles.openfreemap.org/styles/dark")) { style ->
-                                val features = points.filter { !it.is_home }.map { point ->
+                                val features = points.map { point ->
                                     Feature.fromGeometry(Point.fromLngLat(point.longitude, point.latitude)).apply {
-                                        addStringProperty("cell_id", point.cell_id)
-                                        addStringProperty("kind", if (point.is_active) "active" else "cell")
+                                        addStringProperty("cell_id", if (point.is_home) "HOME" else point.cell_id)
+                                        addStringProperty("kind", when {
+                                            point.is_home -> "home"
+                                            point.is_active -> "active"
+                                            else -> "cell"
+                                        })
                                     }
-                                }.toMutableList()
-                                home?.let {
-                                    features.add(Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply {
-                                        addStringProperty("cell_id", "HOME")
-                                        addStringProperty("kind", "home")
-                                    })
                                 }
                                 style.addSource(GeoJsonSource("lte-points", FeatureCollection.fromFeatures(features)))
                                 val routeFeatures = if (home != null && active != null) {
@@ -70,30 +70,39 @@ fun MapScreen(data: MapResponse?) {
                                     lineColor("#39D98A"), lineWidth(3f), lineOpacity(0.85f)
                                 ))
                                 style.addLayer(CircleLayer("lte-cell-halo", "lte-points").withProperties(
-                                    circleRadius(13f), circleColor("#FF5964"), circleOpacity(0.20f),
-                                    circleBlur(0.35f)
-                                ).withFilter(org.maplibre.android.style.expressions.Expression.eq(
-                                    org.maplibre.android.style.expressions.Expression.get("kind"),
-                                    org.maplibre.android.style.expressions.Expression.literal("active")
-                                )))
+                                    circleRadius(17f), circleColor("#39D98A"), circleOpacity(0.22f),
+                                    circleBlur(0.25f)
+                                ).withFilter(Expression.eq(Expression.get("kind"), Expression.literal("active"))))
                                 style.addLayer(CircleLayer("lte-cell-dots", "lte-points").withProperties(
-                                    circleRadius(org.maplibre.android.style.expressions.Expression.match(
-                                        org.maplibre.android.style.expressions.Expression.get("kind"),
-                                        org.maplibre.android.style.expressions.Expression.literal("home"),
-                                        org.maplibre.android.style.expressions.Expression.literal(9f),
-                                        org.maplibre.android.style.expressions.Expression.literal("active"),
-                                        org.maplibre.android.style.expressions.Expression.literal(8f),
-                                        org.maplibre.android.style.expressions.Expression.literal(6f)
+                                    circleRadius(Expression.match(
+                                        Expression.get("kind"),
+                                        Expression.literal("home"), Expression.literal(10f),
+                                        Expression.literal("active"), Expression.literal(10f),
+                                        Expression.literal(8f)
                                     )),
-                                    circleColor(org.maplibre.android.style.expressions.Expression.match(
-                                        org.maplibre.android.style.expressions.Expression.get("kind"),
-                                        org.maplibre.android.style.expressions.Expression.literal("home"),
-                                        org.maplibre.android.style.expressions.Expression.literal("#39D98A"),
-                                        org.maplibre.android.style.expressions.Expression.literal("active"),
-                                        org.maplibre.android.style.expressions.Expression.literal("#FF5964"),
-                                        org.maplibre.android.style.expressions.Expression.literal("#45A7FF")
+                                    circleColor(Expression.match(
+                                        Expression.get("kind"),
+                                        Expression.literal("home"), Expression.literal("#FF5964"),
+                                        Expression.literal("active"), Expression.literal("#39D98A"),
+                                        Expression.literal("#45A7FF")
                                     )),
-                                    circleStrokeColor("#FFFFFF"), circleStrokeWidth(2f)
+                                    circleStrokeColor("#FFFFFF"), circleStrokeWidth(2.5f)
+                                ))
+                                // Text symbols make the locations identifiable even when zoomed out.
+                                style.addLayer(SymbolLayer("lte-point-symbols", "lte-points").withProperties(
+                                    textField(Expression.match(
+                                        Expression.get("kind"),
+                                        Expression.literal("home"), Expression.literal("⌂"),
+                                        Expression.literal("active"), Expression.literal("▲"),
+                                        Expression.literal("●")
+                                    )),
+                                    textSize(17f),
+                                    textColor("#FFFFFF"),
+                                    textHaloColor("#14212B"),
+                                    textHaloWidth(1.5f),
+                                    textAllowOverlap(true),
+                                    textIgnorePlacement(true),
+                                    textOffset(arrayOf(0f, 0f))
                                 ))
                                 val center = home ?: active
                                 if (center != null) {
@@ -117,9 +126,9 @@ fun MapScreen(data: MapResponse?) {
                 update = {}
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                LegendDot("#39D98A", "Дом")
-                LegendDot("#FF5964", "Текущая")
-                LegendDot("#45A7FF", "Другие")
+                LegendDot("#FF5964", "Дом")
+                LegendDot("#39D98A", "Текущая вышка")
+                LegendDot("#45A7FF", "Другие вышки")
             }
             selected?.let { point ->
                 Text(
