@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Small read-only API for the Huawei LTE Monitor Android app."""
+"""Read-only API for the Huawei LTE Monitor Android app."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, urlencode
 from urllib.request import urlopen
@@ -49,10 +49,7 @@ def cell_history(hours):
     end = time.time()
     start = end - hours * 3600
     series = prometheus_request("query_range", {
-        "query": "huawei_cell_active",
-        "start": start,
-        "end": end,
-        "step": "30s",
+        "query": "huawei_cell_active", "start": start, "end": end, "step": "30s",
     })
     samples = []
     for item in series:
@@ -61,23 +58,50 @@ def cell_history(hours):
             try:
                 if float(value) > 0:
                     samples.append({
-                        "timestamp": float(timestamp),
-                        "cell_id": labels.get("cell_id"),
-                        "pci": labels.get("pci"),
-                        "enodeb": labels.get("enodeb"),
+                        "timestamp": float(timestamp), "cell_id": labels.get("cell_id"),
+                        "pci": labels.get("pci"), "enodeb": labels.get("enodeb"),
                         "band": labels.get("band"),
                     })
             except (TypeError, ValueError):
                 continue
     samples.sort(key=lambda x: x["timestamp"])
-    events = []
-    previous = None
+    events, previous = [], None
     for sample in samples:
         cell_id = sample.get("cell_id")
         if cell_id and cell_id != previous:
             events.append(sample)
             previous = cell_id
     return events
+
+
+def map_points():
+    locations = instant_query("huawei_cell_location")
+    active_series = instant_query("huawei_cell_active")
+    active = {x.get("metric", {}).get("cell_id"): x.get("metric", {}) for x in active_series}
+    points = []
+    for item in locations:
+        labels = item.get("metric", {})
+        try:
+            lat, lon = float(labels["latitude"]), float(labels["longitude"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        cell_id = labels.get("cell_id", "")
+        is_home = cell_id == "HOME"
+        active_labels = active.get(cell_id, {})
+        points.append({
+            "cell_id": cell_id,
+            "latitude": lat,
+            "longitude": lon,
+            "distance_km": float(labels.get("distance_km", 0) or 0),
+            "range_m": float(labels.get("range_m", 0) or 0),
+            "samples": int(float(labels.get("samples", 0) or 0)),
+            "is_home": is_home,
+            "is_active": bool(active_labels),
+            "pci": active_labels.get("pci"),
+            "enodeb": active_labels.get("enodeb"),
+            "band": active_labels.get("band"),
+        })
+    return points
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -110,16 +134,12 @@ class Handler(BaseHTTPRequestHandler):
                     "ok": True,
                     "timestamp": max((v[0]["value"][0] for v in values.values() if v), default=None),
                     "signal": {
-                        "rsrp_dbm": sample_value(values["rsrp"]),
-                        "rsrq_db": sample_value(values["rsrq"]),
-                        "sinr_db": sample_value(values["sinr"]),
-                        "rssi_dbm": sample_value(values["rssi"]),
+                        "rsrp_dbm": sample_value(values["rsrp"]), "rsrq_db": sample_value(values["rsrq"]),
+                        "sinr_db": sample_value(values["sinr"]), "rssi_dbm": sample_value(values["rssi"]),
                     },
                     "cell": {
-                        "cell_id": cell.get("cell_id"),
-                        "pci": cell.get("pci"),
-                        "band": cell.get("band"),
-                        "enodeb": cell.get("enodeb"),
+                        "cell_id": cell.get("cell_id"), "pci": cell.get("pci"),
+                        "band": cell.get("band"), "enodeb": cell.get("enodeb"),
                         "distance_km": sample_value(values["distance_km"]),
                     }
                 })
@@ -127,19 +147,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(502, {"ok": False, "error": f"Prometheus unavailable: {exc}"})
         if path == "/api/history":
             try:
-                params = parse_qs(parsed.query)
-                hours = int(params.get("hours", ["24"])[0])
-                hours = max(1, min(hours, 168))
+                hours = max(1, min(int(parse_qs(parsed.query).get("hours", ["24"])[0]), 168))
                 events = cell_history(hours)
-                return self.send_json(200, {
-                    "ok": True,
-                    "hours": hours,
-                    "count": len(events),
-                    "events": events,
-                })
+                return self.send_json(200, {"ok": True, "hours": hours, "count": len(events), "events": events})
             except (URLError, HTTPError, TimeoutError, RuntimeError, ValueError, KeyError) as exc:
                 return self.send_json(502, {"ok": False, "error": f"History unavailable: {exc}"})
-        return self.send_json(404, {"error": "not_found", "available": ["/api/health", "/api/status", "/api/history"]})
+        if path == "/api/map":
+            try:
+                points = map_points()
+                return self.send_json(200, {"ok": True, "count": len(points), "points": points})
+            except (URLError, HTTPError, TimeoutError, RuntimeError, ValueError, KeyError) as exc:
+                return self.send_json(502, {"ok": False, "error": f"Map unavailable: {exc}"})
+        return self.send_json(404, {"error": "not_found", "available": ["/api/health", "/api/status", "/api/history", "/api/map"]})
 
     def log_message(self, fmt, *args):
         print("[lte-api] " + fmt % args, flush=True)
