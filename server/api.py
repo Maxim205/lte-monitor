@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Small read-only API for the Huawei LTE Monitor Android app."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import urlparse, parse_qs, urlencode
 from urllib.request import urlopen
 from urllib.error import URLError, HTTPError
 import json
 import os
+import time
 
 PROMETHEUS_URL = os.environ.get("PROMETHEUS_URL", "http://127.0.0.1:9090").rstrip("/")
 HOST = os.environ.get("LTE_API_HOST", "192.168.9.21")
@@ -22,13 +23,17 @@ QUERIES = {
 }
 
 
-def instant_query(expr):
-    url = f"{PROMETHEUS_URL}/api/v1/query?query={expr.replace(' ', '%20')}"
-    with urlopen(url, timeout=4) as response:
+def prometheus_request(endpoint, params):
+    url = f"{PROMETHEUS_URL}/api/v1/{endpoint}?{urlencode(params)}"
+    with urlopen(url, timeout=8) as response:
         payload = json.loads(response.read().decode("utf-8"))
     if payload.get("status") != "success":
         raise RuntimeError("Prometheus query failed")
     return payload.get("data", {}).get("result", [])
+
+
+def instant_query(expr):
+    return prometheus_request("query", {"query": expr})
 
 
 def sample_value(result):
@@ -40,6 +45,41 @@ def sample_value(result):
         return None
 
 
+def cell_history(hours):
+    end = time.time()
+    start = end - hours * 3600
+    series = prometheus_request("query_range", {
+        "query": "huawei_cell_active",
+        "start": start,
+        "end": end,
+        "step": "30s",
+    })
+    samples = []
+    for item in series:
+        labels = item.get("metric", {})
+        for timestamp, value in item.get("values", []):
+            try:
+                if float(value) > 0:
+                    samples.append({
+                        "timestamp": float(timestamp),
+                        "cell_id": labels.get("cell_id"),
+                        "pci": labels.get("pci"),
+                        "enodeb": labels.get("enodeb"),
+                        "band": labels.get("band"),
+                    })
+            except (TypeError, ValueError):
+                continue
+    samples.sort(key=lambda x: x["timestamp"])
+    events = []
+    previous = None
+    for sample in samples:
+        cell_id = sample.get("cell_id")
+        if cell_id and cell_id != previous:
+            events.append(sample)
+            previous = cell_id
+    return events
+
+
 class Handler(BaseHTTPRequestHandler):
     def send_json(self, status, data):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -47,14 +87,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self):
         if API_TOKEN and self.headers.get("X-API-Key") != API_TOKEN:
             return self.send_json(401, {"error": "unauthorized"})
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
         if path == "/api/health":
             try:
                 instant_query("up")
@@ -85,7 +125,21 @@ class Handler(BaseHTTPRequestHandler):
                 })
             except (URLError, HTTPError, TimeoutError, RuntimeError, ValueError, KeyError) as exc:
                 return self.send_json(502, {"ok": False, "error": f"Prometheus unavailable: {exc}"})
-        return self.send_json(404, {"error": "not_found", "available": ["/api/health", "/api/status"]})
+        if path == "/api/history":
+            try:
+                params = parse_qs(parsed.query)
+                hours = int(params.get("hours", ["24"])[0])
+                hours = max(1, min(hours, 168))
+                events = cell_history(hours)
+                return self.send_json(200, {
+                    "ok": True,
+                    "hours": hours,
+                    "count": len(events),
+                    "events": events,
+                })
+            except (URLError, HTTPError, TimeoutError, RuntimeError, ValueError, KeyError) as exc:
+                return self.send_json(502, {"ok": False, "error": f"History unavailable: {exc}"})
+        return self.send_json(404, {"error": "not_found", "available": ["/api/health", "/api/status", "/api/history"]})
 
     def log_message(self, fmt, *args):
         print("[lte-api] " + fmt % args, flush=True)
