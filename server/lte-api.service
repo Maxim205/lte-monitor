@@ -1,0 +1,22 @@
+[Unit]
+Description=Huawei LTE Monitor API
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=max
+WorkingDirectory=/home/max/projects/lte-monitor/server
+Environment=PROMETHEUS_URL=http://127.0.0.1:9090
+Environment=LTE_API_HOST=192.168.9.21
+Environment=LTE_API_PORT=8787
+ExecStart=/usr/bin/python3 /home/max/projects/lte-monitor/server/api.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=false
+ReadWritePaths=/home/max/projects/lte-monitor/server
+
+[Install]
+WantedBy=multi-user.target
