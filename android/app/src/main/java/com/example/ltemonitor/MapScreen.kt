@@ -1,5 +1,10 @@
 package com.example.ltemonitor
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -14,7 +19,6 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.layers.PropertyFactory.*
@@ -28,6 +32,59 @@ import org.maplibre.geojson.Point
 private val MapPanel = Color(0xFF1B2935)
 private val MapAccent = Color(0xFF39D98A)
 private val MapMuted = Color(0xFF9BAAB5)
+
+private fun markerBitmap(kind: String): Bitmap {
+    val bitmap = Bitmap.createBitmap(96, 112, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val color = when (kind) {
+        "home" -> android.graphics.Color.rgb(255, 89, 100)
+        "active" -> android.graphics.Color.rgb(57, 217, 138)
+        else -> android.graphics.Color.rgb(69, 167, 255)
+    }
+    val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = android.graphics.Color.argb(90, 0, 0, 0)
+        style = Paint.Style.FILL
+    }
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+        style = Paint.Style.FILL
+    }
+    val white = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = android.graphics.Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 5f
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
+    canvas.drawCircle(48f, 48f, 36f, shadow)
+    canvas.drawCircle(48f, 45f, 35f, fill)
+    val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = android.graphics.Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 6f
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
+    if (kind == "home") {
+        val roof = Path().apply {
+            moveTo(25f, 46f); lineTo(48f, 26f); lineTo(71f, 46f)
+            moveTo(32f, 43f); lineTo(32f, 66f); lineTo(64f, 66f); lineTo(64f, 43f)
+            moveTo(44f, 66f); lineTo(44f, 51f); lineTo(53f, 51f); lineTo(53f, 66f)
+        }
+        canvas.drawPath(roof, glyph)
+    } else {
+        val tower = Path().apply {
+            moveTo(48f, 22f); lineTo(30f, 68f); moveTo(48f, 22f); lineTo(66f, 68f)
+            moveTo(36f, 52f); lineTo(60f, 52f); moveTo(33f, 61f); lineTo(63f, 61f)
+            moveTo(40f, 42f); lineTo(56f, 42f); moveTo(48f, 22f); lineTo(48f, 68f)
+            moveTo(25f, 32f); quadTo(48f, 10f, 71f, 32f)
+            moveTo(32f, 39f); quadTo(48f, 25f, 64f, 39f)
+        }
+        canvas.drawPath(tower, glyph)
+    }
+    canvas.drawOval(RectF(43f, 82f, 53f, 92f), fill)
+    return bitmap
+}
 
 @Composable
 fun MapScreen(data: MapResponse?) {
@@ -48,6 +105,9 @@ fun MapScreen(data: MapResponse?) {
                         onResume()
                         getMapAsync { map ->
                             map.setStyle(Style.Builder().fromUri("https://tiles.openfreemap.org/styles/dark")) { style ->
+                                style.addImage("lte-home-marker", markerBitmap("home"))
+                                style.addImage("lte-active-marker", markerBitmap("active"))
+                                style.addImage("lte-cell-marker", markerBitmap("cell"))
                                 val features = points.map { point ->
                                     Feature.fromGeometry(Point.fromLngLat(point.longitude, point.latitude)).apply {
                                         addStringProperty("cell_id", if (point.is_home) "HOME" else point.cell_id)
@@ -69,40 +129,17 @@ fun MapScreen(data: MapResponse?) {
                                 style.addLayer(LineLayer("lte-route-line", "lte-route").withProperties(
                                     lineColor("#39D98A"), lineWidth(3f), lineOpacity(0.85f)
                                 ))
-                                style.addLayer(CircleLayer("lte-cell-halo", "lte-points").withProperties(
-                                    circleRadius(17f), circleColor("#39D98A"), circleOpacity(0.22f),
-                                    circleBlur(0.25f)
-                                ).withFilter(Expression.eq(Expression.get("kind"), Expression.literal("active"))))
-                                style.addLayer(CircleLayer("lte-cell-dots", "lte-points").withProperties(
-                                    circleRadius(Expression.match(
-                                        Expression.get("kind"),
-                                        Expression.literal("home"), Expression.literal(10f),
-                                        Expression.literal("active"), Expression.literal(10f),
-                                        Expression.literal(8f)
-                                    )),
-                                    circleColor(Expression.match(
-                                        Expression.get("kind"),
-                                        Expression.literal("home"), Expression.literal("#FF5964"),
-                                        Expression.literal("active"), Expression.literal("#39D98A"),
-                                        Expression.literal("#45A7FF")
-                                    )),
-                                    circleStrokeColor("#FFFFFF"), circleStrokeWidth(2.5f)
-                                ))
-                                // Text symbols make the locations identifiable even when zoomed out.
                                 style.addLayer(SymbolLayer("lte-point-symbols", "lte-points").withProperties(
-                                    textField(Expression.match(
+                                    iconImage(Expression.match(
                                         Expression.get("kind"),
-                                        Expression.literal("home"), Expression.literal("⌂"),
-                                        Expression.literal("active"), Expression.literal("▲"),
-                                        Expression.literal("●")
+                                        Expression.literal("home"), Expression.literal("lte-home-marker"),
+                                        Expression.literal("active"), Expression.literal("lte-active-marker"),
+                                        Expression.literal("lte-cell-marker")
                                     )),
-                                    textSize(17f),
-                                    textColor("#FFFFFF"),
-                                    textHaloColor("#14212B"),
-                                    textHaloWidth(1.5f),
-                                    textAllowOverlap(true),
-                                    textIgnorePlacement(true),
-                                    textOffset(arrayOf(0f, 0f))
+                                    iconSize(0.72f),
+                                    iconAnchor("bottom"),
+                                    iconAllowOverlap(true),
+                                    iconIgnorePlacement(true)
                                 ))
                                 val center = home ?: active
                                 if (center != null) {
