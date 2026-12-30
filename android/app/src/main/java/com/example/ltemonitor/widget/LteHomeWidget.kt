@@ -10,6 +10,7 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.currentState
 import androidx.glance.appwidget.state.PreferencesGlanceStateDefinition
+import androidx.glance.clickable
 import androidx.glance.background
 import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
