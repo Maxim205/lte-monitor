@@ -38,6 +38,7 @@ class LteMonitorWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val currentCell = status.cell.cell_id
             val previousCell = prefs.getString("last_cell", null)
             val wasConnected = prefs.getBoolean("connected", false)
+            val hadPreviousState = prefs.contains("last_cell") || prefs.contains("connected")
             val rsrp = status.signal.rsrp_dbm
             val sinr = status.signal.sinr_db
             if (currentCell.isNullOrBlank()) {
@@ -46,7 +47,7 @@ class LteMonitorWorker(context: Context, params: WorkerParameters) : CoroutineWo
             } else {
                 if (previousCell != null && previousCell != currentCell) {
                     notifyUser("Смена LTE-соты", "Теперь подключение к соте $currentCell.")
-                } else if (!wasConnected) {
+                } else if (hadPreviousState && !wasConnected) {
                     notifyUser("Связь восстановлена", "Текущая сота: $currentCell.")
                 }
                 prefs.edit().putString("last_cell", currentCell).putBoolean("connected", true).apply()
