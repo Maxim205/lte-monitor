@@ -13,16 +13,25 @@ class LteRepository(
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
         .build()
-    private val adapter = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
-        .adapter(ApiResponse::class.java)
+    private val moshi = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
+    private val statusAdapter = moshi.adapter(ApiResponse::class.java)
+    private val historyAdapter = moshi.adapter(HistoryResponse::class.java)
 
     suspend fun loadStatus(): ApiResponse = withContext(Dispatchers.IO) {
         val request = Request.Builder().url("$baseUrl/api/status").get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("API HTTP ${response.code}")
-            adapter.fromJson(response.body?.string().orEmpty()) ?: error("Empty API response")
+            statusAdapter.fromJson(response.body?.string().orEmpty()) ?: error("Empty API response")
+        }
+    }
+
+    suspend fun loadHistory(hours: Int = 24): HistoryResponse = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("$baseUrl/api/history?hours=$hours").get().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error("API HTTP ${response.code}")
+            historyAdapter.fromJson(response.body?.string().orEmpty()) ?: error("Empty history response")
         }
     }
 }
