@@ -19,6 +19,7 @@ import com.example.ltemonitor.data.ApiResponse
 import com.example.ltemonitor.data.CellEvent
 import com.example.ltemonitor.data.HistoryResponse
 import com.example.ltemonitor.data.LteRepository
+import com.example.ltemonitor.data.MapResponse
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -32,6 +33,7 @@ private val Muted = Color(0xFF9BAAB5)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        org.maplibre.android.MapLibre.getInstance(this)
         setContent { MaterialTheme { LteScreen() } }
     }
 }
@@ -42,30 +44,29 @@ private fun LteScreen() {
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<ApiResponse?>(null) }
     var history by remember { mutableStateOf<HistoryResponse?>(null) }
+    var mapData by remember { mutableStateOf<MapResponse?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var historyLoading by remember { mutableStateOf(false) }
+    var mapLoading by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf("now") }
     var selectedHours by remember { mutableIntStateOf(24) }
 
-    fun refreshStatus() {
-        scope.launch {
-            loading = true
-            error = null
-            try { status = repository.loadStatus() }
-            catch (t: Throwable) { error = t.message ?: "Connection error" }
-            finally { loading = false }
-        }
-    }
-    fun refreshHistory(hours: Int = selectedHours) {
-        scope.launch {
-            historyLoading = true
-            error = null
-            try { history = repository.loadHistory(hours) }
-            catch (t: Throwable) { error = t.message ?: "History error" }
-            finally { historyLoading = false }
-        }
-    }
+    fun refreshStatus() { scope.launch {
+        loading = true; error = null
+        try { status = repository.loadStatus() } catch (t: Throwable) { error = t.message ?: "Connection error" }
+        finally { loading = false }
+    } }
+    fun refreshHistory(hours: Int = selectedHours) { scope.launch {
+        historyLoading = true; error = null
+        try { history = repository.loadHistory(hours) } catch (t: Throwable) { error = t.message ?: "History error" }
+        finally { historyLoading = false }
+    } }
+    fun refreshMap() { scope.launch {
+        mapLoading = true; error = null
+        try { mapData = repository.loadMap() } catch (t: Throwable) { error = t.message ?: "Map error" }
+        finally { mapLoading = false }
+    } }
 
     LaunchedEffect(Unit) { refreshStatus() }
 
@@ -77,63 +78,65 @@ private fun LteScreen() {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text("LTE MONITOR", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Text(if (selectedTab == "now") "Домашняя сеть" else "История сот", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Text(when (selectedTab) { "history" -> "История сот"; "map" -> "Карта вышек"; else -> "Домашняя сеть" }, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 }
-                Button(onClick = { if (selectedTab == "now") refreshStatus() else refreshHistory() }, enabled = !loading && !historyLoading) {
-                    Text("Обновить")
-                }
+                Button(onClick = { when (selectedTab) { "history" -> refreshHistory(); "map" -> refreshMap(); else -> refreshStatus() } },
+                    enabled = !loading && !historyLoading && !mapLoading) { Text("Обновить") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = selectedTab == "now", onClick = { selectedTab = "now" }, label = { Text("Сейчас") })
                 FilterChip(selected = selectedTab == "history", onClick = {
-                    selectedTab = "history"
-                    if (history == null) refreshHistory()
+                    selectedTab = "history"; if (history == null) refreshHistory()
                 }, label = { Text("История") })
+                FilterChip(selected = selectedTab == "map", onClick = {
+                    selectedTab = "map"; if (mapData == null) refreshMap()
+                }, label = { Text("Карта") })
             }
 
-            if (selectedTab == "now") {
-                if (loading && status == null) CircularProgressIndicator(color = Accent)
-                error?.let { Text("Ошибка: $it", color = Color(0xFFFF7B7B)) }
-                status?.let { data ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-                        Column(Modifier.padding(18.dp)) {
-                            Text("ТЕКУЩАЯ СОТА", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(8.dp))
-                            Text(data.cell.cell_id ?: "—", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                            Text("PCI ${data.cell.pci ?: "—"}   •   eNodeB ${data.cell.enodeb ?: "—"}", color = Muted)
-                            Text(data.cell.band ?: "Диапазон неизвестен", color = Accent, modifier = Modifier.padding(top = 8.dp))
-                            Text(data.cell.distance_km?.let { "${"%.2f".format(it)} км от дома" } ?: "Расстояние неизвестно", color = Muted)
+            when (selectedTab) {
+                "now" -> {
+                    if (loading && status == null) CircularProgressIndicator(color = Accent)
+                    error?.let { Text("Ошибка: $it", color = Color(0xFFFF7B7B)) }
+                    status?.let { data ->
+                        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                            Column(Modifier.padding(18.dp)) {
+                                Text("ТЕКУЩАЯ СОТА", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(8.dp))
+                                Text(data.cell.cell_id ?: "—", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                                Text("PCI ${data.cell.pci ?: "—"}   •   eNodeB ${data.cell.enodeb ?: "—"}", color = Muted)
+                                Text(data.cell.band ?: "Диапазон неизвестен", color = Accent, modifier = Modifier.padding(top = 8.dp))
+                                Text(data.cell.distance_km?.let { "${"%.2f".format(it)} км от дома" } ?: "Расстояние неизвестно", color = Muted)
+                            }
+                        }
+                        Text("ПОКАЗАТЕЛИ СИГНАЛА", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            MetricCard("RSRP", data.signal.rsrp_dbm, "dBm", Modifier.weight(1f))
+                            MetricCard("RSRQ", data.signal.rsrq_db, "dB", Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            MetricCard("SINR", data.signal.sinr_db, "dB", Modifier.weight(1f))
+                            MetricCard("RSSI", data.signal.rssi_dbm, "dBm", Modifier.weight(1f))
                         }
                     }
-                    Text("ПОКАЗАТЕЛИ СИГНАЛА", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MetricCard("RSRP", data.signal.rsrp_dbm, "dBm", Modifier.weight(1f))
-                        MetricCard("RSRQ", data.signal.rsrq_db, "dB", Modifier.weight(1f))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MetricCard("SINR", data.signal.sinr_db, "dB", Modifier.weight(1f))
-                        MetricCard("RSSI", data.signal.rssi_dbm, "dBm", Modifier.weight(1f))
-                    }
                 }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(24, 72, 168).forEach { hours ->
-                        FilterChip(
-                            selected = selectedHours == hours,
-                            onClick = { selectedHours = hours; refreshHistory(hours) },
-                            label = { Text(when (hours) { 24 -> "24 часа"; 72 -> "3 дня"; else -> "7 дней" }) }
-                        )
+                "history" -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(24, 72, 168).forEach { hours ->
+                            FilterChip(selected = selectedHours == hours, onClick = { selectedHours = hours; refreshHistory(hours) },
+                                label = { Text(when (hours) { 24 -> "24 часа"; 72 -> "3 дня"; else -> "7 дней" }) })
+                        }
                     }
+                    if (historyLoading) CircularProgressIndicator(color = Accent)
+                    error?.let { Text("Ошибка: $it", color = Color(0xFFFF7B7B)) }
+                    val events = history?.events.orEmpty().asReversed()
+                    Text("Переключений за период: ${history?.count ?: 0}", color = Muted, fontSize = 13.sp)
+                    if (!historyLoading && events.isEmpty()) Text("За выбранный период переключений не найдено.", color = Color.White)
+                    events.forEachIndexed { index, event -> CellHistoryCard(event, index == 0) }
                 }
-                if (historyLoading) CircularProgressIndicator(color = Accent)
-                error?.let { Text("Ошибка: $it", color = Color(0xFFFF7B7B)) }
-                val events = history?.events.orEmpty().asReversed()
-                Text("Переключений за период: ${history?.count ?: 0}", color = Muted, fontSize = 13.sp)
-                if (!historyLoading && events.isEmpty()) {
-                    Text("За выбранный период переключений не найдено. Если это первый запуск, история начнёт накапливаться по мере работы Prometheus.", color = Color.White)
-                }
-                events.forEachIndexed { index, event ->
-                    CellHistoryCard(event, index == 0)
+                "map" -> {
+                    if (mapLoading) CircularProgressIndicator(color = Accent)
+                    error?.let { Text("Ошибка: $it", color = Color(0xFFFF7B7B)) }
+                    MapScreen(mapData)
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -144,9 +147,7 @@ private fun LteScreen() {
 
 @Composable
 private fun CellHistoryCard(event: CellEvent, latest: Boolean) {
-    val date = remember(event.timestamp) {
-        SimpleDateFormat("dd.MM.yyyy • HH:mm:ss", Locale.getDefault()).format(Date((event.timestamp * 1000).toLong()))
-    }
+    val date = remember(event.timestamp) { SimpleDateFormat("dd.MM.yyyy • HH:mm:ss", Locale.getDefault()).format(Date((event.timestamp * 1000).toLong())) }
     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
